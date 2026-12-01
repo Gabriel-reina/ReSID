@@ -2,6 +2,9 @@
 
 [Paper · arXiv:2611.16404](https://arxiv.org/abs/2611.16404) · [Experiment report](docs/paper-report.md) · [Citation](#citation) · [Chinese (Simplified)](README.zh-CN.md)
 
+> [!IMPORTANT]
+> **Clone with `--depth 1`.** To keep the exact-replay links below valid, the repository history retains the large frozen checkpoints, so a plain `git clone` downloads hundreds of megabytes. Use a shallow clone (`git clone --depth 1 https://github.com/Gabriel-reina/ReSID.git`) or the source ZIP instead.
+
 ReSID improves long-tail retrieval by combining long parallel semantic IDs, guided beam search, and partial SID matching.
 
 **The full ReSID workflow for the public Industrial and Office benchmarks is open source.** The release includes data preparation from the public MiniOneRec inputs, SID construction, training code for ReSID and its baselines, frozen checkpoints, and evaluation and analysis scripts. All results reported on these two benchmarks can be reproduced with the released artifacts and commands below.
@@ -19,7 +22,7 @@ ReSID uses beam 20 with partial matching. The six baseline implementations use b
 
 Use Python 3.9–3.12 for the pinned replay environment. Run the commands from the repository root and use a fresh path for each output directory. The public experiments use seed 42.
 
-Use the source ZIP or a shallow clone (`git clone --depth 1 https://github.com/Gabriel-reina/ReSID.git`) for a lightweight checkout. Setup downloads the MiniOneRec inputs and frozen ReSID artifacts from pinned public revisions, then verifies each file against the release manifest. It requires no account or credentials. [MiniOneRec inputs](https://huggingface.co/kkknight/MiniOneRec/tree/05e372f/Amazon) · [Frozen ReSID artifacts](https://github.com/Gabriel-reina/ReSID/tree/bb5bdc94707f43223eb1c1cca067534b42be9117/artifacts)
+Clone the source with `git clone --depth 1 https://github.com/Gabriel-reina/ReSID.git`, or download the source ZIP. Setup downloads the MiniOneRec inputs and frozen ReSID artifacts from pinned public revisions, then verifies each file against the release manifest. It requires no account or credentials. [MiniOneRec inputs](https://huggingface.co/kkknight/MiniOneRec/tree/05e372f/Amazon) · [Frozen ReSID artifacts](https://github.com/Gabriel-reina/ReSID/tree/bb5bdc94707f43223eb1c1cca067534b42be9117/artifacts)
 
 ```sh
 python3 -m venv .venv
@@ -227,6 +230,10 @@ python -B -m sid_retrieval.integrity --data --artifacts
 ```
 
 Project code is licensed under [Apache-2.0](LICENSE). Data and content-derived artifacts follow the upstream terms described in [NOTICE](NOTICE).
+
+## Acknowledgments
+
+ReSID builds on the public [MiniOneRec](https://github.com/AkaliKong/MiniOneRec) release. We thank the MiniOneRec authors for open-sourcing the Amazon Reviews 2018 splits and the 2,560-dimensional item embeddings used to train the semantic IDs in this work; our data preparation follows their pipeline directly (see the [MiniOneRec data preparation guide](https://github.com/AkaliKong/MiniOneRec#2-data-preparation)). We also thank the maintainers of the [Amazon Reviews 2018](https://cseweb.ucsd.edu/~jmcauley/datasets/amazon_v2/) dataset.
 
 ## Citation
 

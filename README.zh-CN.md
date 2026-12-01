@@ -2,6 +2,9 @@
 
 [论文 · arXiv:2611.16404](https://arxiv.org/abs/2611.16404) · [实验报告](docs/paper-report.md) · [引用](#引用) · [English](README.md)
 
+> [!IMPORTANT]
+> **请用 `--depth 1` 浅克隆。** 为了让下方的精确复现链接持续有效，仓库历史中保留了体积较大的冻结权重，因此直接 `git clone` 会下载数百 MB。请使用浅克隆（`git clone --depth 1 https://github.com/Gabriel-reina/ReSID.git`）或直接下载源码 ZIP。
+
 ReSID 将长并行语义 ID、引导式束搜索和部分 SID 匹配结合起来，提升长尾商品召回。
 
 **Industrial 和 Office 两个公开数据集上的 ReSID 实验流程完整开源。** 仓库提供从 MiniOneRec 公开数据准备实验输入的代码、SID 构建代码、ReSID 和各基线的训练代码、冻结的模型权重，以及评估和分析脚本。论文在这两个公开数据集上报告的结果，都可以用发布的文件和下方命令复现。
@@ -19,7 +22,7 @@ ReSID 使用束宽 20 和部分匹配。六种基线使用束宽 200，在共享
 
 复现环境使用 Python 3.9–3.12。在仓库根目录执行命令，每次运行指定一个新的输出目录。公开实验使用随机种子 42。
 
-可下载源码 ZIP，或用浅克隆（`git clone --depth 1 https://github.com/Gabriel-reina/ReSID.git`）获取轻量源码。初始化命令从固定的公开版本下载 MiniOneRec 输入和 ReSID 冻结权重及配套文件，再按发布清单逐个校验，无需登录。[MiniOneRec 输入](https://huggingface.co/kkknight/MiniOneRec/tree/05e372f/Amazon) · [ReSID 冻结文件](https://github.com/Gabriel-reina/ReSID/tree/bb5bdc94707f43223eb1c1cca067534b42be9117/artifacts)
+用 `git clone --depth 1 https://github.com/Gabriel-reina/ReSID.git` 克隆源码，或直接下载源码 ZIP。初始化命令从固定的公开版本下载 MiniOneRec 输入和 ReSID 冻结权重及配套文件，再按发布清单逐个校验，无需登录。[MiniOneRec 输入](https://huggingface.co/kkknight/MiniOneRec/tree/05e372f/Amazon) · [ReSID 冻结文件](https://github.com/Gabriel-reina/ReSID/tree/bb5bdc94707f43223eb1c1cca067534b42be9117/artifacts)
 
 ```sh
 python3 -m venv .venv
@@ -227,6 +230,10 @@ python -B -m sid_retrieval.integrity --data --artifacts
 ```
 
 项目代码采用 [Apache-2.0](LICENSE) 许可证。数据和由内容生成的文件遵循各自的上游条款，见 [NOTICE](NOTICE)。
+
+## 致谢
+
+ReSID 基于 [MiniOneRec](https://github.com/AkaliKong/MiniOneRec) 的公开发布成果。感谢 MiniOneRec 作者开源 Amazon Reviews 2018 数据划分，以及用于训练本文语义 ID 的 2,560 维商品向量；本仓库的数据准备直接沿用其流程（见 [MiniOneRec 数据准备说明](https://github.com/AkaliKong/MiniOneRec#2-data-preparation)）。同时感谢 [Amazon Reviews 2018](https://cseweb.ucsd.edu/~jmcauley/datasets/amazon_v2/) 数据集的维护者。
 
 ## 引用
 

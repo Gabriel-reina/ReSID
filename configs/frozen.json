@@ -134,11 +134,12 @@
         "parallel6x16": "ours",
         "serial3x256": "artifacts/office/representations/serial3x256",
         "parallel3x256": "artifacts/office/representations/parallel3x256",
-        "serial6x16": "artifacts/office/representations/serial6x16"
+        "serial6x16": "artifacts/office/serial_full"
       },
       "variants": {
         "serial_full": {
           "artifact": "artifacts/office/serial_full",
+          "text_artifact": "artifacts/office/ours",
           "beam": 20,
           "eos": null,
           "prior_strength": 0.5,

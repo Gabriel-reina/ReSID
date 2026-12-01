@@ -1,8 +1,0 @@
-{
-  "passed": true,
-  "cases": 13,
-  "queries_per_case": 4866,
-  "split": "VALID",
-  "tolerance": 1e-10,
-  "failures": []
-}

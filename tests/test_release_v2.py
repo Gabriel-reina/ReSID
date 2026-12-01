@@ -44,7 +44,10 @@ class ReleaseV2Tests(unittest.TestCase):
    self.assertEqual(p.returncode,0,p.stderr);self.assertTrue((out/'model.pt').exists())
    self.assertFalse((data/'test.csv').exists());self.assertEqual(json.loads((out/'training_protocol.json').read_text())['seed'],42)
  def test_english_public_text(self):
-  for p in DEFAULT_ROOT.rglob('*'):
+  release=json.loads((DEFAULT_ROOT/'MANIFEST.sha256.json').read_text())
+  for name in release['files']:
+   if name=='README.zh-CN.md':continue
+   p=DEFAULT_ROOT/name
    if p.is_file() and p.suffix in ['.py','.md','.json','.toml','.csv','.txt']:
     self.assertFalse(any('\u3400'<=c<='\u9fff' for c in p.read_text()),str(p.relative_to(DEFAULT_ROOT)))
 

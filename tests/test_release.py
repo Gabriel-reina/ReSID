@@ -110,7 +110,9 @@ class ReleaseTests(unittest.TestCase):
   self.assertEqual(r.spec['eos'],r.model.config.code_size-1)
  def test_anonymous_text(self):
   bad=[chr(47)+'Users'+chr(47),chr(47)+'home'+chr(47)]
-  for p in DEFAULT_ROOT.rglob('*'):
+  release=json.loads((DEFAULT_ROOT/'MANIFEST.sha256.json').read_text())
+  for name in (*release['files'],*release.get('external_data',{}),*release.get('external_artifacts',{})):
+   p=DEFAULT_ROOT/name
    if p.is_file() and p.suffix in ['.py','.md','.json','.toml','.txt','.csv']:
     s=p.read_text().lower()
     # Test constants themselves describe the forbidden patterns, so exclude test source.

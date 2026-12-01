@@ -156,10 +156,12 @@ def completion_potentials(query,text,inverse,counts):
     return result
 
 @torch.no_grad()
-def guided_beam(model,projection,text,history,trie,priors,inverse,counts,beta,strength=.5,beam_size=20):
+def guided_beam(model,projection,text,history,trie,priors,inverse,counts,beta,strength=.5,beam_size=20,*,query=None):
     if beta==0:return corrected_beam(model,history,trie,priors,strength,beam_size)
-    memory,padding=model.encode(history);w=(~padding).float()
-    query=projection((memory*w[:,:,None]).sum(1)/w.sum(1)[:,None])
+    memory,padding=model.encode(history)
+    if query is None:
+        w=(~padding).float()
+        query=projection((memory*w[:,:,None]).sum(1)/w.sum(1)[:,None])
     potential=completion_potentials(query,text,inverse,counts)
     batch=len(history);prefix=torch.empty(batch,1,0,dtype=torch.long,device=history.device);score=torch.zeros(batch,1,device=history.device);nodes=torch.zeros(batch,1,dtype=torch.long,device=history.device)
     for depth in range(trie.levels):

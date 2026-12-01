@@ -51,7 +51,11 @@ class Retriever:
             self.max_mask=self.spec.get("max_mask",0) if max_mask is None else max_mask
             self.projection=UserProjection("linear").to(self.device).eval()
             self.projection.load_state_dict(torch.load(self.artifact/"projection.pt",map_location=self.device,weights_only=True))
-            with np.load(self.artifact/"text_features.npz") as z:self.text=torch.from_numpy(z["item_vectors"]).to(self.device)
+            text_artifact = self.artifact
+            release_artifact = self.root/entries[method]["artifact"]
+            if "text_artifact" in self.spec and self.artifact.resolve() == release_artifact.resolve():
+                text_artifact = self.root/self.spec["text_artifact"]
+            with np.load(text_artifact/"text_features.npz") as z:self.text=torch.from_numpy(z["item_vectors"]).to(self.device)
             self.history_codes=self.codes
         else:
             if any(x is not None for x in (prior,semantic,max_mask)):raise ValueError("Ours-only parameters on baseline")

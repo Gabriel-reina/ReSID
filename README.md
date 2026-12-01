@@ -237,7 +237,7 @@ ReSID builds on the public [MiniOneRec](https://github.com/AkaliKong/MiniOneRec)
 
 ## Citation
 
-If you find ReSID useful in your research, please cite our paper. The BibTeX below is from the [arXiv citation export](https://arxiv.org/bibtex/2611.16404).
+If you find ReSID useful in your research, please cite our paper. 
 
 ```bibtex
 @misc{zou2026residrethinkinglongtailretrieval,

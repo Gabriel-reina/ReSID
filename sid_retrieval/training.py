@@ -72,7 +72,7 @@ def tree_loss(model,edges):
  return loss
 
 
-def train_plain(model,trainset,valid,pad,out,epochs=15,classic=False,edges=None):
+def train_plain(model,trainset,valid,pad,out,epochs=15,classic=False,edges=None,patience=None):
     # Ours preserves the original LambdaLR and global-generator DataLoader.
     # Classic EOS baselines preserve their explicit generator and manual schedule.
     kwargs={"generator":torch.Generator().manual_seed(42)} if classic else {}
@@ -82,7 +82,7 @@ def train_plain(model,trainset,valid,pad,out,epochs=15,classic=False,edges=None)
     total=len(loader)*epochs;warm=max(1,int(total*.1));step=0
     def factor(s):return (s+1)/warm if s<warm else .1+.9*.5*(1+math.cos(math.pi*min(1,(s-warm)/max(1,total-warm))))
     scheduler=None if classic else torch.optim.lr_scheduler.LambdaLR(opt,factor)
-    best=math.inf;trace=[]
+    best=math.inf;trace=[];stale=0
     for epoch in range(1,epochs+1):
         model.train();losses=[]
         for h,y,_ in loader:
@@ -105,8 +105,15 @@ def train_plain(model,trainset,valid,pad,out,epochs=15,classic=False,edges=None)
         row={"epoch":epoch,"validation_nll":val,"train_loss":float(np.mean(losses))};trace.append(row);print("GR",row,flush=True)
         state={"model":model.state_dict(),"config":model.checkpoint_config(),"epoch":epoch}
         torch.save(state,out/"last.pt")
-        if val<best-(0 if classic else 1e-5):best=val;torch.save(state,out/"model.pt")
+        if val<best-(0 if classic else 1e-5):
+            best=val
+            stale=0
+            torch.save(state,out/"model.pt")
+        else:
+            stale+=1
         (out/"trace.json").write_text(json.dumps(trace,indent=2))
+        if patience is not None and stale>=patience:
+            break
     model.load_state_dict(torch.load(out/"model.pt",weights_only=True)["model"])
     if is_crab:
         for module in list(model.modules()):
@@ -136,8 +143,22 @@ def contexts(model,history):
 def projection(root,dataset,artifact,out,epochs=8):
     state=torch.load(artifact/"model.pt",weights_only=True);encoder=GenerativeRecommender(ModelConfig(**state["config"])).eval();encoder.load_state_dict(state["model"])
     codes=json.loads((artifact/"codes.json").read_text());data=split_tensors(root,dataset,"train",codes,encoder.config.code_size)
-    with np.load(root/"artifacts"/dataset/"ours/text_features.npz") as z:features={k:z[k] for k in z.files};text=torch.from_numpy(features["item_vectors"])
-    # PCA is fixed catalogue content. Reuse the distributed PCA to isolate GR/projection training.
+    feature_path=root/"artifacts"/dataset/"ours/text_features.npz"
+    if feature_path.is_file():
+        with np.load(feature_path) as z:
+            features={k:z[k] for k in z.files}
+        text=torch.from_numpy(features["item_vectors"])
+    else:
+        # The original public recipe fits PCA on catalogue embeddings only.
+        # Office fitted PCA before constructing its encoder. Industrial fitted it after.
+        if dataset=="office":torch.manual_seed(42)
+        raw=torch.from_numpy(np.load(root/"data"/dataset/"item_embeddings.npy").astype(np.float32))
+        mean=raw.mean(0)
+        centered=raw-mean
+        _,singular_values,components=torch.pca_lowrank(centered,q=128,center=False,niter=2)
+        text=F.normalize(centered@components,dim=-1).contiguous()
+        features=dict(mean=mean.numpy(),components=components.numpy(),
+                      singular_values=singular_values.numpy(),item_vectors=text.numpy())
     np.savez_compressed(out/"text_features.npz",**features);x=contexts(encoder,data["history"]);y=torch.from_numpy(data["targets"])
     torch.manual_seed(42);model=UserProjection("linear");opt=torch.optim.Adam(model.parameters(),lr=.001);rng=np.random.default_rng(42);trace=[]
     for epoch in range(1,epochs+1):
@@ -152,12 +173,22 @@ def main(argv=None,root=DEFAULT_ROOT):
     ap=argparse.ArgumentParser();ap.add_argument("--root",type=Path,default=root);ap.add_argument("--dataset",choices=["industrial","office"],required=True)
     ap.add_argument("--method",choices=["ours","rqvae","tiger","onerec","crab","ghost","sa2crq","projection"],required=True)
     ap.add_argument("--artifact",type=Path,help="Input SID/model directory; defaults to frozen artifacts");ap.add_argument("--tiger-artifact",type=Path);ap.add_argument("--output",type=Path,required=True);ap.add_argument("--epochs",type=int);ap.add_argument("--threads",type=int,default=2)
-    args=ap.parse_args(argv);root=Path(args.root);out=new_output(args.output);torch.set_num_threads(args.threads);torch.manual_seed(42);np.random.seed(42);random.seed(42)
+    ap.add_argument("--code-size",type=int,choices=(0,16,256),default=16,
+                    help="Codes per position for fixed-length controlled SIDs; 0 infers the observed vocabulary")
+    ap.add_argument("--patience",type=int,help="Stop a fixed-length GR run after this many stale VALID epochs")
+    args=ap.parse_args(argv)
+    if args.patience is not None and (args.patience<1 or args.method!="ours"):
+        ap.error("--patience must be positive and used with --method ours")
+    root=Path(args.root);out=new_output(args.output);torch.set_num_threads(args.threads);torch.manual_seed(42);np.random.seed(42);random.seed(42)
     artifact=args.artifact or root/"artifacts"/args.dataset/("ours" if args.method=="projection" else args.method)
     if args.method=="projection":projection(root,args.dataset,artifact,out,args.epochs or 8);return
     codes=json.loads((artifact/"codes.json").read_text());shutil.copyfile(artifact/"codes.json",out/"codes.json")
     is_ours=args.method=="ours"
-    if is_ours:pcodes=codes;pad=16;config=ModelConfig(levels=6,code_size=16)
+    if is_ours:
+        observed_size=1+max(max(code) for code in codes)
+        pad=args.code_size or observed_size
+        if pad<observed_size:raise ValueError("Code size is smaller than the observed vocabulary")
+        pcodes=codes;config=ModelConfig(levels=len(codes[0]),code_size=pad)
     else:
         meta=json.loads((artifact/"sid_metadata.json").read_text());eos=meta["EOS"];trie=PaddedSIDTrie(codes,eos);pcodes=trie.padded;pad=trie.pad;config=ModelConfig(levels=trie.levels,code_size=trie.vocab)
         shutil.copyfile(artifact/"sid_metadata.json",out/"sid_metadata.json")
@@ -175,7 +206,7 @@ def main(argv=None,root=DEFAULT_ROOT):
             selected=out/"auo-best.pt"
         else:selected=out/"nll-best.pt"
         shutil.copyfile(selected,out/"model.pt")
-    else:train_plain(model,trainset,valid,pad,out,args.epochs or 15,classic=not is_ours)
-    (out/"training_protocol.json").write_text(json.dumps({"seed":42,"dataset":args.dataset,"method":args.method,"selection":"minimum VALID token NLL; no early stopping; never TEST","cpu_recipe":True},indent=2))
+    else:train_plain(model,trainset,valid,pad,out,args.epochs or 15,classic=not is_ours,patience=args.patience)
+    (out/"training_protocol.json").write_text(json.dumps({"seed":42,"dataset":args.dataset,"method":args.method,"selection":"minimum VALID token NLL; never TEST","patience":args.patience,"cpu_recipe":True},indent=2))
 
 if __name__=="__main__":main()

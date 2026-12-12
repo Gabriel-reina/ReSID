@@ -55,10 +55,12 @@ def download(url, path, expected=None):
                 raise RuntimeError(f"Download failed: {url}") from error
 
 
-def setup(root, data_source=None, artifact_archive=None):
+def setup(root, data_source=None, artifact_archive=None, *, data_only=False):
     manifest = json.loads((root / "MANIFEST.sha256.json").read_text())
-    artifacts = manifest["external_artifacts"]
-    if artifact_archive is None:
+    artifacts = {} if data_only else manifest["external_artifacts"]
+    if data_only:
+        pass
+    elif artifact_archive is None:
         print(f"Checking or downloading {len(artifacts)} frozen artifacts", flush=True)
         with ThreadPoolExecutor(max_workers=6) as pool:
             jobs = [pool.submit(download, ARTIFACTS_URL + name, root / name, expected)
@@ -103,8 +105,11 @@ def main():
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--data-source", type=Path, help="Use a local MiniOneRec Amazon directory")
     parser.add_argument("--artifact-archive", type=Path, help="Use the optional local ReSID artifact ZIP")
+    parser.add_argument("--data-only", action="store_true", help="Prepare only public data, without ReSID artifacts")
     args = parser.parse_args()
-    setup(args.root, args.data_source, args.artifact_archive)
+    if args.data_only and args.artifact_archive:
+        parser.error("--data-only and --artifact-archive are mutually exclusive")
+    setup(args.root, args.data_source, args.artifact_archive, data_only=args.data_only)
 
 
 if __name__ == "__main__":

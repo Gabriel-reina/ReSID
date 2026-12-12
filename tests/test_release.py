@@ -108,6 +108,19 @@ class ReleaseTests(unittest.TestCase):
  def test_baseline_trained_artifact_override(self):
   r=Retriever(DEFAULT_ROOT,'office','rqvae',artifact='artifacts/office/rqvae')
   self.assertEqual(r.spec['eos'],r.model.config.code_size-1)
+ def test_new_baseline_uses_its_own_eos(self):
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d); artifact=root/'artifacts/office/crab'; artifact.mkdir(parents=True)
+   (root/'configs').mkdir()
+   (root/'configs/frozen.json').write_bytes((DEFAULT_ROOT/'configs/frozen.json').read_bytes())
+   cfg=ModelConfig(levels=2,code_size=4,hidden_size=8,heads=2,encoder_layers=1,decoder_layers=1,ffn_size=16)
+   model=GenerativeRecommender(cfg)
+   torch.save({'config':model.checkpoint_config(),'model':model.state_dict()},artifact/'model.pt')
+   (artifact/'codes.json').write_text('[[1], [2]]')
+   (artifact/'sid_metadata.json').write_text('{"EOS": 3}')
+   retriever=Retriever(root,'office','crab')
+   self.assertEqual(retriever.trie.eos,3)
+   self.assertEqual(retriever.recommend([[0]]).shape,(1,200))
  def test_anonymous_text(self):
   bad=[chr(47)+'Users'+chr(47),chr(47)+'home'+chr(47)]
   release=json.loads((DEFAULT_ROOT/'MANIFEST.sha256.json').read_text())

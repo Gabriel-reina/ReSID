@@ -376,17 +376,30 @@ def main(argv=None):
     ap=argparse.ArgumentParser();ap.add_argument("--root",type=Path,default=DEFAULT_ROOT);ap.add_argument("--dataset",choices=["industrial","office"],required=True)
     ap.add_argument("--method",choices=["controlled","tiger","rqvae","onerec","ghost","sa2crq","crab"],required=True);ap.add_argument("--output",type=Path,required=True)
     ap.add_argument("--epochs",type=int);ap.add_argument("--tiger-artifact",type=Path);ap.add_argument("--threads",type=int,default=2)
+    ap.add_argument("--parallel6x16-threads",type=int,help="Override the parallel6x16 CPU thread count in a controlled run")
+    ap.add_argument("--rqvae-artifact",type=Path,help="Derive TIGER SIDs from a freshly trained RQ-VAE tokenizer")
     args=ap.parse_args(argv)
+    if args.rqvae_artifact is not None and args.method!="tiger":
+        ap.error("--rqvae-artifact is only supported for TIGER")
     from .cli import new_output
     out=new_output(args.output);torch.set_num_threads(args.threads);torch.manual_seed(42);np.random.seed(42);random.seed(42)
     x=np.load(args.root/"data"/args.dataset/"item_embeddings.npy").astype(np.float32)
     if args.method=="controlled":
         common=make_model(x.shape[1],"serial",3,256);initial={k:t.clone() for k,t in common.state_dict().items() if k.startswith(("encoder.","decoder."))}
         args.output=out;args.epochs=args.epochs or 3000;args.eval_every=50
-        for mode,levels,size in [("serial",3,256),("parallel",3,256),("serial",6,16),("parallel",6,16)]:train_one(torch.from_numpy(x),args,mode,levels,size,initial)
+        for mode,levels,size in [("serial",3,256),("parallel",3,256),("serial",6,16),("parallel",6,16)]:
+            if (mode,levels,size)==("parallel",6,16) and args.parallel6x16_threads is not None:
+                torch.set_num_threads(args.parallel6x16_threads)
+            train_one(torch.from_numpy(x),args,mode,levels,size,initial)
         return
     if args.method in ("rqvae","tiger"):
-        codes=classic_rqvae(x,out,args.epochs or 20000)
+        if args.rqvae_artifact is None:
+            codes=classic_rqvae(x,out,args.epochs or 20000)
+        else:
+            codes=json.loads((args.rqvae_artifact/"codes.json").read_text())
+            if len(codes)!=len(x) or any(len(code)!=3 for code in codes):
+                raise ValueError("Expected three RQ-VAE codes per catalogue item")
+            shutil.copyfile(args.rqvae_artifact/"tokenizer.pt",out/"tokenizer.pt")
         if args.method=="tiger":
             seen=Counter();full=[]
             for c in codes:full.append(c+[seen[tuple(c)]]);seen[tuple(c)]+=1

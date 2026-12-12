@@ -32,6 +32,8 @@ def compare(actual,expected,prefix=""):
     return [] if actual==expected else [prefix+": value differs"]
 
 def run_evaluation(args):
+    if args.reference_root is not None and not args.verify:
+        raise ValueError("--reference-root requires --verify")
     if args.verify and (args.split!="test" or args.limit or any(v is not None for v in [args.beam,args.prior,args.semantic,args.max_mask,args.artifact])):
         raise ValueError("--verify requires the complete frozen TEST protocol")
     if args.artifact is not None and (args.dataset=="all" or args.method=="all"):
@@ -42,6 +44,13 @@ def run_evaluation(args):
     for dataset in datasets:
         available={**cfg["datasets"][dataset]["methods"],**cfg["datasets"][dataset].get("variants",{})}
         if any(method not in available for method in methods):raise ValueError("Method is not available for the requested dataset")
+        if args.verify:
+            release = args.reference_root or root
+            for method in methods:
+                reference = release / available[method]["artifact"]
+                for filename in ("reference_metrics.json", "reference_items.npz"):
+                    if not (reference / filename).is_file():
+                        raise FileNotFoundError(f"Missing verification input: {reference / filename}")
     out=new_output(args.output)
     summary={};failures=[]
     for dataset in datasets:
@@ -60,17 +69,18 @@ def run_evaluation(args):
             name=dataset+"-"+method
             np.savez_compressed(out/(name+"-items.npz"),items=items,ranks=ranks)
             if args.verify:
-                if args.split!="test" or args.limit or any(v is not None for v in [args.beam,args.prior,args.semantic,args.max_mask,args.artifact]):raise ValueError("--verify requires the complete frozen TEST protocol")
-                ref=json.loads((r.artifact/"reference_metrics.json").read_text())
-                delta=compare(record,ref);refitems=np.load(r.artifact/"reference_items.npz")["items"]
-                record["reference_check"]={"metric_mismatches":delta,"identical_item_lists":bool(np.array_equal(items,refitems)),"different_item_slots":int((items!=refitems).sum())}
+                reference = r.artifact if args.reference_root is None else args.reference_root / r.spec["artifact"]
+                ref=json.loads((reference/"reference_metrics.json").read_text())
+                delta=compare(record,ref);refitems=np.load(reference/"reference_items.npz")["items"]
+                different_slots=int((items!=refitems).sum()) if items.shape==refitems.shape else None
+                record["reference_check"]={"metric_mismatches":delta,"identical_item_lists":bool(np.array_equal(items,refitems)),"different_item_slots":different_slots}
                 failures.extend(name+v for v in delta)
                 if not np.array_equal(items,refitems):failures.append(name+": item lists differ")
             summary[dataset][method]=record
             (out/"results.json").write_text(json.dumps(summary,indent=2,allow_nan=False))
-            print("DONE",name,"R200",record["metrics"]["all"]["Recall@200"],"tail",record["metrics"]["tail"]["Recall@200"],"verified",not failures,flush=True)
+            print("DONE",name,"R200",record["metrics"]["all"]["Recall@200"],"tail",record["metrics"]["tail"]["Recall@200"],"verified",not failures if args.verify else "not checked",flush=True)
     report(summary,out/"results.md")
-    (out/"verification.json").write_text(json.dumps({"passed":not failures,"failures":failures,"seed":42,"split":args.split},indent=2))
+    (out/"verification.json").write_text(json.dumps({"passed":not failures if args.verify else None,"failures":failures,"seed":42,"split":args.split},indent=2))
     if failures:raise SystemExit("Verification failed; inspect verification.json")
 
 def report(summary,path):
@@ -99,6 +109,7 @@ def main():
     sub=ap.add_subparsers(dest="command",required=True)
     ev=sub.add_parser("evaluate");ev.add_argument("--dataset",choices=["all","industrial","office"],default="all");ev.add_argument("--method",choices=["all","ours","rqvae","tiger","onerec","crab","ghost","sa2crq","serial_full"],default="all")
     ev.add_argument("--split",choices=["valid","test"],default="test");ev.add_argument("--output",type=Path,required=True);ev.add_argument("--verify",action="store_true");ev.add_argument("--device",default="cpu");ev.add_argument("--batch-size",type=int);ev.add_argument("--limit",type=int);ev.add_argument("--artifact",type=Path)
+    ev.add_argument("--reference-root",type=Path,help="Compare against saved predictions in a separate release root")
     for n,t in [("beam",int),("prior",float),("semantic",float),("max-mask",int)]:ev.add_argument("--"+n,type=t)
     pr=sub.add_parser("predict");pr.add_argument("--dataset",choices=["industrial","office"],required=True);pr.add_argument("--method",default="ours");pr.add_argument("--history",type=int,nargs="*",default=[]);pr.add_argument("--device",default="cpu")
     tr=sub.add_parser("train")

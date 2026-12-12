@@ -31,10 +31,12 @@ class Retriever:
         self.spec=dict(entries[method])
         if artifact is not None:self.spec["artifact"]=str(artifact)
         self.artifact=self.root/self.spec["artifact"]
-        if artifact is not None and self.spec["eos"] is not None:
+        if self.spec["eos"] is not None:
             self.spec["eos"]=json.loads((self.artifact/"sid_metadata.json").read_text())["EOS"]
         state=torch.load(self.artifact/"model.pt",map_location="cpu",weights_only=True)
         self.model=GenerativeRecommender(ModelConfig(**state["config"]))
+        if self.spec["eos"] is not None and self.spec["eos"]+1!=self.model.config.code_size:
+            raise ValueError(f"SID EOS does not match the checkpoint vocabulary: {self.artifact}")
         self.model.load_state_dict(state["model"]);self.model.to(self.device).eval()
         self.codes=json.loads((self.artifact/"codes.json").read_text())
         self.beam=self.spec["beam"] if beam is None else beam

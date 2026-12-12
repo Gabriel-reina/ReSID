@@ -2,9 +2,6 @@
 
 [Paper · arXiv:2611.16404](https://arxiv.org/abs/2611.16404) · [Experiment report](docs/paper-report.md) · [Citation](#citation) · [Chinese (Simplified)](README.zh-CN.md)
 
-> [!IMPORTANT]
-> **Clone with `--depth 1`.** To keep the exact-replay links below valid, the repository history retains the large frozen checkpoints, so a plain `git clone` downloads hundreds of megabytes. Use a shallow clone (`git clone --depth 1 https://github.com/Gabriel-reina/ReSID.git`) or the source ZIP instead.
-
 ReSID improves long-tail retrieval by combining long parallel semantic IDs, guided beam search, and partial SID matching.
 
 **The full ReSID workflow for the public Industrial and Office benchmarks is open source.** The release includes data preparation from the public MiniOneRec inputs, SID construction, training code for ReSID and its baselines, frozen checkpoints, and evaluation and analysis scripts. All results reported on these two benchmarks can be reproduced with the released artifacts and commands below.
@@ -20,34 +17,38 @@ ReSID uses beam 20 with partial matching. The six baseline implementations use b
 
 ## Quick start
 
-Use Python 3.9–3.12 for the pinned replay environment. Run the commands from the repository root and use a fresh path for each output directory. The public experiments use seed 42.
-
-Clone the source with `git clone --depth 1 https://github.com/Gabriel-reina/ReSID.git`, or download the source ZIP. Setup downloads the MiniOneRec inputs and frozen ReSID artifacts from pinned public revisions, then verifies each file against the release manifest. It requires no account or credentials. [MiniOneRec inputs](https://huggingface.co/kkknight/MiniOneRec/tree/05e372f/Amazon) · [Frozen ReSID artifacts](https://github.com/Gabriel-reina/ReSID/tree/bb5bdc94707f43223eb1c1cca067534b42be9117/artifacts)
+Use Python 3.9–3.12 and run the commands from the repository root. The public experiments use seed 42.
 
 ```sh
+git clone --depth 1 https://github.com/Gabriel-reina/ReSID.git
+cd ReSID
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-
-python -B -m sid_retrieval.setup_inputs
-python -B -m sid_retrieval.integrity --data --artifacts
-
-# Quick smoke evaluation on a small subset of Office.
-python -B -m sid_retrieval evaluate --dataset office --method ours --limit 32 --output runs/smoke
 ```
 
-If you already have the MiniOneRec `Amazon` directory or the optional frozen-artifact ZIP, pass `--data-source /path/to/Amazon` or `--artifact-archive /path/to/ReSID-artifacts.zip` to `setup_inputs`. Both options use the same file checks.
+### Train and reproduce from public inputs
 
-## Reproduce the public experiments
+```sh
+python -m pip install -r requirements-tokenizers.txt
+export RUN_ROOT=runs/from-scratch
+bash scripts/train_from_scratch.sh "$RUN_ROOT"
+```
 
-The screenshots below come from the paper. The commands replay the public experiments using the released checkpoints. The in-house and online experiments use private data and serving infrastructure.
+On macOS, building `k-means-constrained` from source requires the Xcode Command Line Tools (`xcode-select --install`).
+
+The script downloads and verifies the public MiniOneRec splits and item embeddings, rebuilds the SIDs, trains ReSID and all six baselines, and fits the catalogue PCA and semantic projection. It also trains the four SID configurations used in the controlled analyses and the Office sequential-SID variant used in Table 2. Full training takes time. Use a new run directory. If you already have MiniOneRec's `Amazon` directory, pass it as the second argument. [MiniOneRec public inputs](https://huggingface.co/kkknight/MiniOneRec/tree/05e372f/Amazon)
+
+RQ-VAE and TIGER share the same freshly trained three-level tokenizer. TIGER adds a collision suffix and trains its own retriever. The released-model evaluation below checks the exact published values for these rows.
+
+## Run the paper experiments after training
 
 ### Main comparison and small cutoffs
 
-**Table 1 and Appendix Table 3.** The command below produces both sets of public results in `runs/main/results.json`. It checks the item lists and metrics for all 14 dataset–method combinations against the shipped references. Use cutoffs 50, 100, and 200 for Table 1 and cutoffs 5, 10, and 20 for Appendix Table 3. The corresponding coverage cutoffs are 200 and 100.
+**Table 1 and Appendix Table 3.** Run inference on both public test splits with the models you just trained. Predictions and metrics are saved to `runs/main/`. Table 1 uses K=50, 100, and 200, and Appendix Table 3 uses K=5, 10, and 20. The coverage cutoffs are 200 and 100, respectively.
 
 ```sh
-python -B -m sid_retrieval evaluate --verify --output runs/main
+python -B -m sid_retrieval --root "$RUN_ROOT" evaluate --output runs/main
 ```
 
 ![Table 1 · Industrial and Office rows](docs/figures/table-01-public.png)
@@ -65,9 +66,9 @@ python -B -m sid_retrieval evaluate --verify --output runs/main
 
 ```sh
 for dataset in industrial office; do
-  python -B -m sid_retrieval.analysis --dataset "$dataset" --analysis representation \
+  python -B -m sid_retrieval.analysis --root "$RUN_ROOT" --dataset "$dataset" --analysis representation \
     --output "runs/$dataset-representation"
-  python -B -m sid_retrieval.analysis --dataset "$dataset" --analysis diagnosis \
+  python -B -m sid_retrieval.analysis --root "$RUN_ROOT" --dataset "$dataset" --analysis diagnosis \
     --output "runs/$dataset-diagnosis"
 done
 ```
@@ -98,11 +99,11 @@ done
 **Table 2.** Run the Office ablation and read `runs/office-ablation/results.json`. The paper rows correspond to `full`, `semantic_only`, `prior_only`, `full_exact`, and `serial_full`, in table order.
 
 ```sh
-python -B -m sid_retrieval.sweeps --dataset office --experiment ablation \
+python -B -m sid_retrieval.sweeps --root "$RUN_ROOT" --dataset office --experiment ablation \
   --output runs/office-ablation
 
-# Verify the sequential-SID variant against its frozen predictions.
-python -B -m sid_retrieval evaluate --dataset office --method serial_full --verify \
+# Evaluate the sequential-SID variant on its own.
+python -B -m sid_retrieval --root "$RUN_ROOT" evaluate --dataset office --method serial_full \
   --output runs/office-serial-full
 ```
 
@@ -110,10 +111,10 @@ python -B -m sid_retrieval evaluate --dataset office --method serial_full --veri
 
 ### Fine-grained mechanism analysis
 
-**Figure 6 and Appendix Tables 5–8.** Replay the Industrial and Office test splits with the included ReSID checkpoints.
+**Figure 6 and Appendix Tables 5–8.** Run the mechanism analyses on the Industrial and Office test splits.
 
 ```sh
-python -B -m sid_retrieval.mechanisms --output runs/mechanisms
+python -B -m sid_retrieval.mechanisms --root "$RUN_ROOT" --output runs/mechanisms
 ```
 
 Read `runs/mechanisms/results.json` for the partial-only tail hits (Table 5), tail hits rescued from outside the raw beam's mismatch tolerance (Table 6), true versus swapped user queries (Table 7), and pairwise prior competition at decoding steps 4–6 (Table 8). The `figure6` section for each dataset contains the plotted values. To write `figure-06.svg`, install Matplotlib with `python -m pip install matplotlib` and add `--plot`. Pass `--dataset industrial` or `--dataset office` to run one dataset.
@@ -137,7 +138,7 @@ Table 7 replays the paper's request-level query swap. It groups requests by hist
 **Figure 7.** Use the **Office validation split**. Each sweep varies one of popularity strength λ, semantic strength β, and mismatch tolerance at a time. The default is `(0.5, 0.4, 3)`. The per-configuration metrics are in `runs/office-parameters/results.json`.
 
 ```sh
-python -B -m sid_retrieval.sweeps --dataset office --experiment parameters \
+python -B -m sid_retrieval.sweeps --root "$RUN_ROOT" --dataset office --experiment parameters \
   --split valid --output runs/office-parameters
 ```
 
@@ -149,12 +150,14 @@ python -B -m sid_retrieval.sweeps --dataset office --experiment parameters \
 
 ```sh
 for dataset in industrial office; do
-  python -B -m sid_retrieval.benchmark --dataset "$dataset" --batch-size 1 \
+  python -B -m sid_retrieval.benchmark --root "$RUN_ROOT" --fresh --dataset "$dataset" --batch-size 1 \
     --output "runs/$dataset-latency"
-  python -B -m sid_retrieval.benchmark --dataset "$dataset" --batch-size 16 \
+  python -B -m sid_retrieval.benchmark --root "$RUN_ROOT" --fresh --dataset "$dataset" --batch-size 16 \
     --output "runs/$dataset-throughput"
 done
 ```
+
+For checkpoint replay, omit `--fresh` to check predictions against the frozen reference.
 
 ![Figure 8 · Serving cost relative to ReSID](docs/figures/figure-08.png)
 
@@ -163,7 +166,7 @@ done
 **Appendix Table 4.** Popularity groups use TRAIN next-item counts. Tail items have 1–6 occurrences, and head items have at least 12. Exposure coverage counts the share of items in the corresponding catalog group shown across all evaluation requests.
 
 ```sh
-python -B -m sid_retrieval.popularity --output runs/popularity
+python -B -m sid_retrieval.popularity --root "$RUN_ROOT" --output runs/popularity
 ```
 
 ![Table 4 · Public dataset statistics and popularity distributions](docs/figures/table-04.png)
@@ -176,38 +179,29 @@ python -B -m sid_retrieval.paper_report --output runs/paper-tables
 
 This renders the [experiment report](docs/paper-report.md) from the numeric references.
 
-## Train and extend
+## Evaluate the released models
 
-<details>
-<summary>Retrain the retriever and semantic projection</summary>
-
-```sh
-python -B -m sid_retrieval.training --dataset industrial --method ours \
-  --output runs/industrial-gr
-python -B -m sid_retrieval.training --dataset industrial --method projection \
-  --artifact runs/industrial-gr --output runs/industrial-projection
-python -B -m sid_retrieval.training --dataset office --method ghost \
-  --output runs/office-ghost
-```
-
-The trainer supports `ours`, `rqvae`, `tiger`, `onerec`, `crab`, `ghost`, `sa2crq`, and `projection`. GR uses TRAIN, with checkpoint selection by VALID token NLL. Projection training uses TRAIN and the supplied catalog PCA features. For fresh ReSID evaluation, place the trained `projection.pt` and `text_features.npz` alongside the new GR's `model.pt` and `codes.json`. Evaluate a fresh model with `evaluate --artifact` and save its outputs to a new directory. The exact `--verify` comparison applies to the frozen release configuration.
-
-</details>
-
-<details>
-<summary>Rebuild semantic IDs</summary>
+On a shallow clone, you can also download the released models, rerun the main comparison, and check it against the archived predictions.
 
 ```sh
-python -m pip install -r requirements-tokenizers.txt
-python -B -m sid_retrieval.tokenization --dataset industrial --method controlled \
-  --output runs/industrial-four-sids
-python -B -m sid_retrieval.tokenization --dataset office --method tiger \
-  --output runs/office-tiger-sid
+python -B -m sid_retrieval.setup_inputs
+python -B -m sid_retrieval evaluate --verify --output runs/frozen-main
 ```
 
-The tokenizer CLI also supports `rqvae`, `onerec`, `ghost`, `sa2crq`, and `crab`. The controlled setup trains the four serial/parallel configurations from common encoder and decoder initialization. For GR training, pass the rebuilt SID directory with `--artifact`. CRAB can take a rebuilt TIGER artifact with `--tiger-artifact`.
+To run the other experiments with the released models, set `export RUN_ROOT=.` first.
 
-</details>
+To check a fresh run against the published main-table results, first run `setup_inputs` in the checkout, then point the comparison at the new models:
+
+```sh
+python -B -m sid_retrieval --root runs/from-scratch evaluate \
+  --verify --reference-root . --output runs/from-scratch-check
+```
+
+See `verification.json` and `results.json` in that output directory for metric and item-list differences.
+
+## Train individual components
+
+The training script lists the commands and artifact paths for each stage. Use the individual commands to rebuild SIDs or retrain a single baseline. [Training script](scripts/train_from_scratch.sh)
 
 ## Data, verification, and license
 
@@ -231,13 +225,9 @@ python -B -m sid_retrieval.integrity --data --artifacts
 
 Project code is licensed under [Apache-2.0](LICENSE). Data and content-derived artifacts follow the upstream terms described in [NOTICE](NOTICE).
 
-## Acknowledgments
-
-ReSID builds on the public [MiniOneRec](https://github.com/AkaliKong/MiniOneRec) release. We thank the MiniOneRec authors for open-sourcing the Amazon Reviews 2018 splits and the 2,560-dimensional item embeddings used to train the semantic IDs in this work; our data preparation follows their pipeline directly (see the [MiniOneRec data preparation guide](https://github.com/AkaliKong/MiniOneRec#2-data-preparation)). We also thank the maintainers of the [Amazon Reviews 2018](https://cseweb.ucsd.edu/~jmcauley/datasets/amazon_v2/) dataset.
-
 ## Citation
 
-If you find ReSID useful in your research, please cite our paper. 
+If you find ReSID useful in your research, please cite our paper.
 
 ```bibtex
 @misc{zou2026residrethinkinglongtailretrieval,

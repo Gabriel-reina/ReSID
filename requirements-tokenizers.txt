@@ -1,4 +1,6 @@
 -r requirements.txt
-# Needed only to train the classic RQ-VAE / Ghost tokenizer from scratch.
+# Tokenizer training dependencies. Keep the numerical libraries used in the paper runs.
 scikit-learn==1.6.1
+scipy==1.13.1
+threadpoolctl==3.6.0
 k-means-constrained==0.7.3
